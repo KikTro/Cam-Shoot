@@ -1,0 +1,9 @@
+.git
+node_modules
+tests
+scripts
+server.mjs
+README.md
+.DS_Store
+.vercel
+.env*
