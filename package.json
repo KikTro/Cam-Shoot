@@ -1,0 +1,17 @@
+{
+  "name": "cam-shoot",
+  "version": "1.0.0",
+  "description": "CAM SHOOT — Retro pixel-art webcam finger-gun space survival shooter.",
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/setup-mediapipe.mjs",
+    "start": "node server.mjs",
+    "dev": "node server.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@fontsource/press-start-2p": "^5.3.1",
+    "@fontsource/silkscreen": "^5.3.1",
+    "@mediapipe/tasks-vision": "^1.2.3"
+  }
+}

@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CAM SHOOT</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app-shell" aria-label="CAM SHOOT">
+      <!-- Animated space background (native GIF preserved behind transparent canvas) -->
+      <img id="space-bg" class="space-bg" src="./background.gif" alt="" aria-hidden="true" />
+
+      <!-- Full-bleed responsive transparent playfield -->
+      <canvas id="game-canvas" class="game-canvas" aria-label="Game playfield"></canvas>
+
+      <!-- Native animated blast.gif hit overlay (above playfield, below HUD/modals) -->
+      <div id="blast-layer" class="blast-layer" aria-hidden="true"></div>
+
+      <!-- Brief central pixel-art POWER UP activation notification -->
+      <div
+        id="powerup-center-banner"
+        class="powerup-center-banner is-hidden"
+        aria-live="polite"
+      >
+        <div class="powerup-center-inner">
+          <span class="powerup-center-sub">// OVERDRIVE ENGAGED //</span>
+          <strong class="powerup-center-text">POWER UP</strong>
+        </div>
+      </div>
+
+      <!-- Upper Cockpit Holographic HUD Projection (visible during playing / paused) -->
+      <header
+        id="hud-bar"
+        class="holo-hud is-hidden"
+        aria-label="Spaceship holographic instrument display"
+      >
+        <div class="holo-corner tl" aria-hidden="true"></div>
+        <div class="holo-corner tr" aria-hidden="true"></div>
+        <div class="holo-corner bl" aria-hidden="true"></div>
+        <div class="holo-corner br" aria-hidden="true"></div>
+
+        <!-- Primary Telemetry & System Controls Row -->
+        <div class="holo-top-row">
+          <div class="holo-group holo-metrics">
+            <div class="holo-cell">
+              <span class="holo-label">SCORE</span>
+              <strong id="hud-score" class="holo-val val-cyan">000000</strong>
+            </div>
+            <div class="holo-cell">
+              <span class="holo-label">HI-SCORE</span>
+              <strong id="hud-highscore" class="holo-val val-blue">000000</strong>
+            </div>
+            <div class="holo-cell holo-hp-cell">
+              <div class="holo-hp-header">
+                <span class="holo-label">HULL</span>
+                <div class="holo-hp-readout">
+                  <span id="hud-heal-tag" class="holo-heal-tag hidden">+18</span>
+                  <strong id="hud-hp-text" class="holo-hp-num">100/100</strong>
+                </div>
+              </div>
+              <div
+                class="pixel-hp-track"
+                role="progressbar"
+                aria-label="Player hull health"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="100"
+              >
+                <div id="hud-hp-fill" class="pixel-hp-fill hp-high" style="width: 100%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="holo-timer-box" aria-live="off">
+            <span class="holo-label">SURVIVED</span>
+            <strong id="hud-timer" class="holo-timer">00:00</strong>
+          </div>
+
+          <div class="holo-group holo-controls">
+            <button
+              id="btn-mode-toggle"
+              type="button"
+              class="holo-btn"
+              title="Switch between Camera Hand Tracking and Mouse Fallback"
+            >
+              CAM
+            </button>
+            <button id="btn-pause" type="button" class="holo-btn" title="Pause or resume (P)">
+              PAUSE
+            </button>
+            <button id="btn-restart" type="button" class="holo-btn" title="Restart mission (R)">
+              RESET
+            </button>
+            <button id="btn-mute" type="button" class="holo-btn" title="Mute or unmute sound (M)">
+              SND:ON
+            </button>
+          </div>
+        </div>
+
+        <!-- Integrated Bottom Telemetry & Tracking Status Strip -->
+        <div id="status-strip" class="holo-status-row">
+          <div
+            id="gesture-badge"
+            class="holo-status state-starting"
+            role="status"
+            aria-live="polite"
+          >
+            <span class="pixel-led" aria-hidden="true"></span>
+            <span id="gesture-status-text">CAMERA STARTING...</span>
+          </div>
+
+          <div id="hud-powerup" class="holo-powerup hidden" aria-live="polite">
+            <span class="powerup-led" aria-hidden="true"></span>
+            <span class="powerup-title">POWER UP</span>
+            <strong id="hud-powerup-timer" class="powerup-timer">5.0S</strong>
+          </div>
+
+          <div class="holo-sys-tags">
+            <span class="sys-tag sys-active">SURVIVAL // AUTO-FIRE</span>
+            <span class="sys-tag">P:PAUSE</span>
+            <span class="sys-tag">R:RESET</span>
+            <span class="sys-tag">M:MUTE</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- Optional Mirrored Webcam Monitor (Bottom-Left) -->
+      <aside
+        id="camera-panel"
+        class="camera-panel is-hidden"
+        aria-label="Mirrored local webcam preview"
+      >
+        <div class="camera-panel-header">
+          <span class="privacy-tag" title="Video stays on your device">CAM // LOCAL</span>
+          <button id="btn-toggle-preview" type="button" class="preview-toggle-btn">
+            HIDE
+          </button>
+        </div>
+        <div id="camera-feed-wrap" class="camera-feed-wrap">
+          <video
+            id="webcam-video"
+            class="webcam-video"
+            autoplay
+            muted
+            playsinline
+          ></video>
+          <canvas
+            id="preview-overlay"
+            class="preview-overlay"
+            width="240"
+            height="180"
+          ></canvas>
+          <div id="preview-placeholder" class="preview-placeholder is-hidden">
+            SENSOR OFF
+          </div>
+        </div>
+      </aside>
+
+      <!-- Full-Screen Home Screen / Main Menu -->
+      <section
+        id="start-screen"
+        class="overlay-screen home-screen"
+        aria-labelledby="game-title"
+      >
+        <!-- Full-screen animated home.gif background (proportional cover, no stretch) -->
+        <img id="home-bg" class="home-bg" src="./home.gif" alt="" aria-hidden="true" />
+        <div class="home-scrim" aria-hidden="true"></div>
+
+        <!-- Subtle animated pixel starfield accents -->
+        <div class="home-stars home-stars-a" aria-hidden="true"></div>
+        <div class="home-stars home-stars-b" aria-hidden="true"></div>
+
+        <div class="home-viewport">
+          <!-- Top Header Section -->
+          <header class="home-header">
+            <div class="title-eyebrow">SECTOR 07 // RETRO SPACE VISION SHOOTER</div>
+            <h1 id="game-title" class="home-title">CAM SHOOT</h1>
+            <div class="pixel-divider" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <p class="home-tagline">
+              AIM WITH FINGER GUNS OR MOUSE — DEFEND YOUR SPACESHIP
+            </p>
+          </header>
+
+          <!-- Central PLAY & Action Hub -->
+          <div class="home-play-hub">
+            <div class="play-primary-wrap">
+              <button id="btn-start-camera" type="button" class="play-btn-arcade">
+                PLAY
+              </button>
+            </div>
+
+            <div class="home-sub-controls">
+              <button id="btn-open-settings" type="button" class="secondary-btn compact-mode-btn settings-trigger-btn">
+                <span class="gear-icon" aria-hidden="true">
+                  <svg viewBox="0 0 10 10" shape-rendering="crispEdges">
+                    <path fill="currentColor" d="M4 0h2v2H4zm0 8h2v2H4zM0 4h2v2H0zm8 0h2v2H8zM1 1h2v2H1zm6 6h2v2H7zm0-6h2v2H7zM1 7h2v2H1zm2-4h4v4H3zm1 1v2h2V4z"/>
+                  </svg>
+                </span>
+                SETTINGS
+              </button>
+              <button id="btn-start-mouse" type="button" class="secondary-btn compact-mode-btn">
+                MOUSE MODE (NO CAM)
+              </button>
+              <span class="privacy-chip">LOCAL CAM // PRIVATE</span>
+            </div>
+
+            <div id="camera-status-box" class="camera-status-box home-status-box" role="status" aria-live="polite">
+              <span id="camera-status-icon" class="pixel-led" aria-hidden="true"></span>
+              <span id="camera-status-msg">
+                PRESS PLAY FOR WEBCAM MULTI-HAND TRACKING (AUTO-FALLBACK TO MOUSE IF NO CAM).
+              </span>
+              <button id="btn-retry-camera" type="button" class="text-btn is-hidden">
+                RETRY CAM
+              </button>
+            </div>
+          </div>
+
+          <!-- Mid-Lower Briefing: Enemy Guide + Power-Up Info -->
+          <div class="home-briefing">
+            <!-- Enemy Guide — Know Your Enemies -->
+            <section class="home-guide-section" aria-label="Know your enemies">
+              <div class="guide-heading-row">
+                <span class="guide-pip" aria-hidden="true"></span>
+                <h2 class="home-section-title">KNOW YOUR ENEMIES</h2>
+                <span class="guide-pip" aria-hidden="true"></span>
+              </div>
+
+              <div class="enemy-guide-grid">
+                <!-- Green Enemy Card -->
+                <article class="enemy-card enemy-green">
+                  <div class="enemy-card-top">
+                    <div class="enemy-sprite-stage">
+                      <img
+                        src="./small.png"
+                        alt="Green Scout enemy"
+                        class="enemy-guide-sprite sprite-anim-green"
+                      />
+                    </div>
+                    <div class="enemy-title-block">
+                      <span class="enemy-tier-label">GREEN</span>
+                      <h3 class="enemy-name">THE BASIC ENEMY</h3>
+                    </div>
+                  </div>
+                  <p class="enemy-desc">
+                    Slow and easy to eliminate. Deals low damage on impact.
+                  </p>
+                  <div class="enemy-stats-list">
+                    <div class="stat-row">
+                      <span class="stat-icon" aria-hidden="true">
+                        <svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#22ff66" d="M1 1h2v1h2V1h2v2H6v1H5v1H4v1H3V5H2V4H1z"/></svg>
+                      </span>
+                      <span class="stat-name">HEALTH</span>
+                      <span class="stat-pips" aria-label="Low health"><i class="on"></i><i></i><i></i></span>
+                      <span class="stat-tag">LOW</span>
+                    </div>
+                    <div class="stat-row">
+                      <span class="stat-icon" aria-hidden="true">
+                        <svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#22ff66" d="M1 3h4V1l2 3-2 3V5H1z"/></svg>
+                      </span>
+                      <span class="stat-name">SPEED</span>
+                      <span class="stat-pips" aria-label="Slow speed"><i class="on"></i><i></i><i></i></span>
+                      <span class="stat-tag">SLOW</span>
+                    </div>
+                    <div class="stat-row">
+                      <span class="stat-icon" aria-hidden="true">
+                        <svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#22ff66" d="M2 1h4v2H5v2h1v2H2V5h1V3H2z"/></svg>
+                      </span>
+                      <span class="stat-name">DAMAGE</span>
+                      <span class="stat-pips" aria-label="Low impact damage"><i class="on"></i><i></i><i></i></span>
+                      <span class="stat-tag">LOW</span>
+                    </div>
+                  </div>
+                  <div class="enemy-perk perk-neutral">BEST ENEMY FOR BEGINNERS</div>
+                </article>
+
+                <!-- Yellow Enemy Card -->
+                <article class="enemy-card enemy-yellow">
+                  <div class="enemy-card-top">
+                    <div class="enemy-sprite-stage">
+                      <img
+                        src="./medium.png"
+                        alt="Yellow Speed enemy"
+                        class="enemy-guide-sprite sprite-anim-yellow"
+                      />
+                    </div>
+                    <div class="enemy-title-block">
+                      <span class="enemy-tier-label">YELLOW</span>
+                      <h3 class="enemy-name">THE SPEED ENEMY</h3>
+                    </div>
+                  </div>
+                  <p class="enemy-desc">
+                    Extremely fast and evasive, but deals relatively little damage on impact.
+                  </p>
+                  <div class="enemy-stats-list">
+                    <div class="stat-row">
+                      <span class="stat-icon" aria-hidden="true">
+                        <svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#ffd91a" d="M1 1h2v1h2V1h2v2H6v1H5v1H4v1H3V5H2V4H1z"/></svg>
+                      </span>
+                      <span class="stat-name">HEALTH</span>
+                      <span class="stat-pips" aria-label="Moderate health"><i class="on"></i><i class="on"></i><i></i></span>
+                      <span class="stat-tag">MED</span>
+                    </div>
+                    <div class="stat-row">
+                      <span class="stat-icon" aria-hidden="true">
+                        <svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#ffd91a" d="M1 3h4V1l2 3-2 3V5H1z"/></svg>
+                      </span>
+                      <span class="stat-name">SPEED</span>
+                      <span class="stat-pips" aria-label="Very high speed"><i class="on"></i><i class="on"></i><i class="on"></i></span>
+                      <span class="stat-tag">V.HIGH</span>
+                    </div>
+                    <div class="stat-row">
+                      <span class="stat-icon" aria-hidden="true">
+                        <svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#ffd91a" d="M2 1h4v2H5v2h1v2H2V5h1V3H2z"/></svg>
+                      </span>
+                      <span class="stat-name">DAMAGE</span>
+                      <span class="stat-pips" aria-label="Low impact damage"><i class="on"></i><i></i><i></i></span>
+                      <span class="stat-tag">LOW</span>
+                    </div>
+                  </div>
+                  <div class="enemy-perk perk-yellow">FREQUENTLY CHANGES DIRECTION</div>
+                </article>
+
+                <!-- Red Enemy Card -->
+                <article class="enemy-card enemy-red">
+                  <div class="enemy-card-top">
+                    <div class="enemy-sprite-stage">
+                      <img
+                        src="./large.png"
+                        alt="Red Heavy enemy"
+                        class="enemy-guide-sprite sprite-anim-red"
+                      />
+                    </div>
+                    <div class="enemy-title-block">
+                      <span class="enemy-tier-label">RED</span>
+                      <h3 class="enemy-name">THE HEAVY ENEMY</h3>
+                    </div>
+                  </div>
+                  <p class="enemy-desc">
+                    High health and devastating attacks. Destroy it to earn a health reward.
+                  </p>
+                  <div class="enemy-stats-list">
+                    <div class="stat-row">
+                      <span class="stat-icon" aria-hidden="true">
+                        <svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#ff4769" d="M1 1h2v1h2V1h2v2H6v1H5v1H4v1H3V5H2V4H1z"/></svg>
+                      </span>
+                      <span class="stat-name">HEALTH</span>
+                      <span class="stat-pips" aria-label="Highest health"><i class="on"></i><i class="on"></i><i class="on"></i></span>
+                      <span class="stat-tag">HIGHEST</span>
+                    </div>
+                    <div class="stat-row">
+                      <span class="stat-icon" aria-hidden="true">
+                        <svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#ff4769" d="M1 3h4V1l2 3-2 3V5H1z"/></svg>
+                      </span>
+                      <span class="stat-name">SPEED</span>
+                      <span class="stat-pips" aria-label="Fast speed"><i class="on"></i><i class="on"></i><i></i></span>
+                      <span class="stat-tag">FAST</span>
+                    </div>
+                    <div class="stat-row">
+                      <span class="stat-icon" aria-hidden="true">
+                        <svg viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#ff4769" d="M2 1h4v2H5v2h1v2H2V5h1V3H2z"/></svg>
+                      </span>
+                      <span class="stat-name">DAMAGE</span>
+                      <span class="stat-pips" aria-label="Highest impact damage"><i class="on"></i><i class="on"></i><i class="on"></i></span>
+                      <span class="stat-tag">HIGHEST</span>
+                    </div>
+                  </div>
+                  <div class="enemy-perk perk-heal">+ RESTORES HULL HEALTH ON KILL</div>
+                </article>
+              </div>
+            </section>
+
+            <!-- Weapon Power-Up Briefing Panel -->
+            <section class="powerup-guide-panel" aria-label="Weapon power-up guide">
+              <div class="powerup-guide-head">
+                <span class="pixel-bolt-badge" aria-hidden="true">
+                  <svg viewBox="0 0 12 12" shape-rendering="crispEdges">
+                    <path fill="#ffd94a" d="M6 1h3L7 5h3L4 11l1-4H2z"/>
+                  </svg>
+                </span>
+                <div class="powerup-head-copy">
+                  <h2 class="powerup-panel-title">WEAPON POWER-UP</h2>
+                  <p class="powerup-panel-lead">
+                    Every 5 kills unlocks a temporary weapon upgrade!
+                  </p>
+                </div>
+              </div>
+              <ul class="powerup-specs-grid">
+                <li><strong>FIRE RATE</strong><span>+28% FASTER</span></li>
+                <li><strong>DAMAGE</strong><span>+28% STRONGER</span></li>
+                <li><strong>DURATION</strong><span>5 SECONDS</span></li>
+                <li><strong>COOLDOWN</strong><span>20 SECONDS</span></li>
+                <li><strong>RECHARGE</strong><span>+5 KILLS AFTER CD</span></li>
+              </ul>
+            </section>
+          </div>
+
+          <!-- Credits Footer -->
+          <footer class="home-credits">
+            <span class="credit-bracket" aria-hidden="true">//</span>
+            <span class="credit-text">BUILT BY KRISHNENDU HALDER</span>
+            <span class="credit-bracket" aria-hidden="true">//</span>
+          </footer>
+        </div>
+      </section>
+
+      <!-- Audio Settings Overlay -->
+      <section
+        id="settings-screen"
+        class="overlay-screen settings-screen is-hidden"
+        aria-labelledby="settings-title"
+      >
+        <div class="holo-modal modal-compact settings-modal">
+          <div class="holo-corner tl" aria-hidden="true"></div>
+          <div class="holo-corner tr" aria-hidden="true"></div>
+          <div class="holo-corner bl" aria-hidden="true"></div>
+          <div class="holo-corner br" aria-hidden="true"></div>
+
+          <div class="title-eyebrow">AUDIO SUBSYSTEM // CAM SHOOT</div>
+          <h2 id="settings-title" class="section-title">SETTINGS</h2>
+
+          <div class="settings-controls">
+            <div class="volume-row">
+              <div class="volume-label-row">
+                <label for="slider-music-vol" class="volume-label">MUSIC VOLUME</label>
+                <strong id="val-music-vol" class="volume-pct">70%</strong>
+              </div>
+              <input
+                id="slider-music-vol"
+                class="pixel-slider"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value="70"
+              />
+            </div>
+
+            <div class="volume-row">
+              <div class="volume-label-row">
+                <label for="slider-sfx-vol" class="volume-label">SFX VOLUME</label>
+                <strong id="val-sfx-vol" class="volume-pct">100%</strong>
+              </div>
+              <input
+                id="slider-sfx-vol"
+                class="pixel-slider"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value="100"
+              />
+            </div>
+          </div>
+
+          <div class="modal-actions settings-actions">
+            <button id="btn-settings-mute" type="button" class="secondary-btn">
+              MUTE ALL: OFF
+            </button>
+            <button id="btn-settings-back" type="button" class="primary-btn">BACK</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section
+        id="pause-screen"
+        class="overlay-screen is-hidden"
+        aria-labelledby="pause-title"
+      >
+        <div class="holo-modal modal-compact">
+          <div class="holo-corner tl" aria-hidden="true"></div>
+          <div class="holo-corner tr" aria-hidden="true"></div>
+          <div class="holo-corner bl" aria-hidden="true"></div>
+          <div class="holo-corner br" aria-hidden="true"></div>
+
+          <div class="title-eyebrow">SYSTEM STANDBY</div>
+          <h2 id="pause-title" class="section-title">PAUSED</h2>
+          <p class="subtitle">
+            PRESS P OR ESC TO RESUME COMBAT FLIGHT.
+          </p>
+          <div class="modal-actions">
+            <button id="btn-resume" type="button" class="primary-btn">RESUME</button>
+            <button id="btn-pause-restart" type="button" class="secondary-btn">RESTART</button>
+            <button id="btn-pause-menu" type="button" class="ghost-btn">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Screen -->
+      <section
+        id="results-screen"
+        class="overlay-screen is-hidden"
+        aria-labelledby="results-title"
+      >
+        <div class="holo-modal modal-compact">
+          <div class="holo-corner tl" aria-hidden="true"></div>
+          <div class="holo-corner tr" aria-hidden="true"></div>
+          <div class="holo-corner bl" aria-hidden="true"></div>
+          <div class="holo-corner br" aria-hidden="true"></div>
+
+          <div class="title-eyebrow">HULL BREACHED</div>
+          <h2 id="results-title" class="section-title game-over-title">GAME OVER</h2>
+
+          <div class="results-grid">
+            <div class="result-card highlight-cyan">
+              <span class="result-label">FINAL SCORE</span>
+              <strong id="res-score" class="result-value">0</strong>
+            </div>
+            <div class="result-card highlight-blue">
+              <span class="result-label">HI-SCORE</span>
+              <strong id="res-highscore" class="result-value">0</strong>
+            </div>
+            <div class="result-card result-card-wide highlight-amber">
+              <span class="result-label">TIME SURVIVED</span>
+              <strong id="res-survival-time" class="result-value">00:00</strong>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button id="btn-play-again" type="button" class="primary-btn">PLAY AGAIN</button>
+            <button id="btn-results-menu" type="button" class="secondary-btn">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
